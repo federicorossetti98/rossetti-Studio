@@ -2,6 +2,7 @@ import Image from "next/image";
 import { estudio, servicios } from "@/content/site";
 import { Clip } from "@/components/Clip";
 import { Cinta } from "@/components/Cinta";
+import { MarcaGrande } from "@/components/MarcaGrande";
 import { Palabras, Reveal } from "@/components/Reveal";
 import { Sello } from "@/components/Sello";
 import { Revuelto } from "@/components/Revuelto";
@@ -12,7 +13,7 @@ export default function Home() {
     <>
       <main>
         {/* Portada */}
-        <section className="mx-auto max-w-[1400px] px-4 pt-16 pb-12 md:px-10 md:pt-28">
+        <section className="mx-auto max-w-[1400px] overflow-x-clip px-4 pt-8 pb-12 md:px-10 md:pt-12">
           <Reveal>
             <div className="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line pb-4 text-xs uppercase tracking-[0.18em] text-muted">
               <span>Portfolio — {estudio.ubicacion}</span>
@@ -22,20 +23,23 @@ export default function Home() {
               </span>
             </div>
           </Reveal>
-          <Reveal tipo="grupo" delay={80}>
-            <h1 className="max-w-[16ch] text-[clamp(2.6rem,7.5vw,7rem)] leading-[0.95] font-medium tracking-[-0.035em] text-balance">
-              <Palabras
-                partes={[{ t: "Imagen y movimiento para marcas que quieren ser" }, { t: "recordadas.", em: true }]}
-              />
-            </h1>
-          </Reveal>
-          <div className="mt-8 flex items-end justify-between gap-6 md:mt-10">
-            <Reveal tipo="blur" delay={650}>
-              <p className="max-w-[46ch] text-lg leading-relaxed text-muted">{estudio.descripcion}</p>
-            </Reveal>
-            <Reveal tipo="blur" delay={800} className="w-24 shrink-0 md:w-40">
-              <Sello />
-            </Reveal>
+          <div className="grid gap-x-10 gap-y-16 md:grid-cols-12 md:items-end">
+            {/* El «.r» gigante e interactivo: lo primero que se ve. */}
+            <div className="w-[88%] max-w-[calc(64svh*2022/1780)] md:col-span-6 md:w-full">
+              <MarcaGrande />
+            </div>
+            <div className="md:col-span-6 md:pb-2">
+              <Reveal tipo="grupo" delay={500}>
+                <h1 className="max-w-[16ch] text-[clamp(2.5rem,4.9vw,4.9rem)] leading-[0.95] font-medium tracking-[-0.035em] text-balance">
+                  <Palabras
+                    partes={[{ t: "Imagen y movimiento para marcas que quieren ser" }, { t: "recordadas.", em: true }]}
+                  />
+                </h1>
+              </Reveal>
+              <Reveal tipo="blur" delay={1000}>
+                <p className="mt-6 max-w-[42ch] text-lg leading-relaxed text-muted md:mt-8">{estudio.descripcion}</p>
+              </Reveal>
+            </div>
           </div>
         </section>
 
@@ -103,7 +107,12 @@ export default function Home() {
         {/* Estudio */}
         <section id="estudio" className="mx-auto max-w-[1400px] scroll-mt-20 px-4 pt-40 md:px-10">
           <div className="grid gap-10 md:grid-cols-12">
-            <p className="text-xs uppercase tracking-[0.18em] text-muted md:col-span-3">El estudio</p>
+            <div className="flex items-start justify-between gap-6 md:col-span-3 md:flex-col md:justify-start md:gap-10">
+              <p className="text-xs uppercase tracking-[0.18em] text-muted">El estudio</p>
+              <Reveal tipo="blur" className="w-24 shrink-0 md:w-36">
+                <Sello href="#contacto" etiqueta="Ir a contacto" />
+              </Reveal>
+            </div>
             <Reveal tipo="grupo" className="md:col-span-9">
               <p className="text-[clamp(1.6rem,3.2vw,2.75rem)] leading-[1.15] tracking-[-0.02em] text-balance">
                 <Palabras

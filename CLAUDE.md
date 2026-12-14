@@ -39,7 +39,8 @@ Portfolio web de Rossetti Studio (Diseño, Audiovisual, Fotografía, Publicidad)
 
 - Gesto de marca: el «.r» (15,2 % izquierdo del logotipo) se despliega hasta «.rossetti Studio» con `clip-path`. Se usa en la intro (`Intro.tsx`), en el encabezado (se pliega al bajar, `LogoEncabezado.tsx`) y en el logo gigante del pie.
 - Intro: una vez por visita (`sessionStorage` `rs-intro`); la decide un script en el `<head>` de `layout.tsx` con `data-intro="on"` en `<html>`, que también deja escondida la portada hasta que sube la cortina.
-- `Sello.tsx`: isotipo con texto girando alrededor; gira solo y el scroll lo empuja.
+- `MarcaGrande.tsx`: el «.r» gigante al comienzo de la portada. Punto y «r» son máscaras separadas (`public/marca/isotipo-punto.png` e `isotipo-r.png`, sacadas de `LOGOTIPOS/PNG/...-01.png` en 4500 px). El punto cae y rebota al entrar, se arrastra y se lanza (física propia, sin librerías), salta al tocarlo; la «r» se inclina y se hunde con los golpes. Con el scroll se separan (CSS).
+- `Sello.tsx`: isotipo con texto girando alrededor, en la sección «El estudio»; gira solo y el scroll lo empuja.
 - Cinta de servicios, isotipo de Contacto y logo del pie usan animaciones CSS ligadas al scroll (`animation-timeline`): fluidas en el celular; en navegadores sin soporte quedan quietas.
 
 ## Grilla de trabajos (WebGL)

@@ -348,6 +348,91 @@ html[data-intro="on"] .reveal-media {
   }
 }
 
+/* ---------- «.r» gigante del comienzo (ver MarcaGrande.tsx) ---------- */
+.marca-r,
+.marca-punto {
+  background: var(--color-ink);
+  mask-position: center;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+.marca-r {
+  mask-image: url("/marca/isotipo-r.png");
+  cursor: pointer;
+}
+.marca-punto {
+  mask-image: url("/marca/isotipo-punto.png");
+  cursor: grab;
+  touch-action: none;
+}
+.marca-punto[data-agarrado] {
+  cursor: grabbing;
+}
+.marca-capa-punto:has(:focus-visible) {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 8px;
+  border-radius: 999px;
+}
+.marca:not([data-estado]) .marca-punto {
+  opacity: 0;
+}
+.marca-entrada-r {
+  clip-path: inset(100% -40% 0 -40%);
+  transform: translateY(16%);
+  filter: blur(12px);
+  transition:
+    clip-path 1100ms var(--ease-in-out),
+    transform 1300ms var(--ease-out),
+    filter 1000ms var(--ease-out);
+}
+.marca[data-estado] .marca-entrada-r {
+  clip-path: inset(-30% -40% -6% -40%);
+  transform: none;
+  filter: none;
+}
+.marca-pista {
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 600ms var(--ease-out),
+    transform 600ms var(--ease-out);
+}
+.marca[data-estado="listo"]:not([data-interactuo]) .marca-pista {
+  opacity: 1;
+  transform: none;
+}
+@supports (animation-timeline: scroll()) {
+  /* Al bajar, la «r» sube más rápido que el punto y se separan. */
+  .marca-capa-r {
+    animation: marca-r-scroll linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0px 90vh;
+  }
+  .marca-capa-punto {
+    animation: marca-punto-scroll linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0px 90vh;
+  }
+}
+@keyframes marca-r-scroll {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateY(-20%);
+  }
+}
+@keyframes marca-punto-scroll {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translate(-8%, 18%);
+  }
+}
+
 /* ---------- Animaciones ligadas al scroll (CSS, corren fuera del hilo
    principal: se ven fluidas también en el celular). Donde el navegador no
    las soporta, todo queda quieto y completo. ---------- */
@@ -442,7 +527,12 @@ html[data-intro="on"] .reveal-media {
     animation: none;
   }
   .logo-encabezado img,
-  .servicio-nombre {
+  .servicio-nombre,
+  .marca-entrada-r {
     transition: none;
+  }
+  .marca-capa-r,
+  .marca-capa-punto {
+    animation: none;
   }
 }
