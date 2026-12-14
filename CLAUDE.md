@@ -31,9 +31,16 @@ Portfolio web de Rossetti Studio (Diseño, Audiovisual, Fotografía, Publicidad)
 ## Gustos de diseño (lo que Federico pidió)
 
 - Busca **dinamismo**: movimiento que acompañe el scroll y el contenido, no efectos que persigan al cursor (la burbuja «Ver» que seguía al mouse no le gustó y se quitó).
-- **Nada de desenfoque/blur**: se nota mucho en el celular. El encabezado y las etiquetas tienen fondo sólido; no usar `backdrop-blur`.
+- **Blur solo en entradas**: nada queda desenfocado en reposo (se notaba mucho en el celular) y no usar `backdrop-blur`; el encabezado y las etiquetas tienen fondo sólido. Sí se usa como transición: textos que entran de borroso a nítido (`Reveal tipo="blur"`, `<Palabras>`) y la intro.
 - Las portadas con video se reproducen solas en la grilla (no solo al pasar el mouse).
 - Velocidades que le gustaron: título que se arma en 1,8 s; entrada de portadas 0,85 s, escalonadas cada 80 ms; paralaje y lente suaves; fundido a video lento.
+
+## Animaciones del logo
+
+- Gesto de marca: el «.r» (15,2 % izquierdo del logotipo) se despliega hasta «.rossetti Studio» con `clip-path`. Se usa en la intro (`Intro.tsx`), en el encabezado (se pliega al bajar, `LogoEncabezado.tsx`) y en el logo gigante del pie.
+- Intro: una vez por visita (`sessionStorage` `rs-intro`); la decide un script en el `<head>` de `layout.tsx` con `data-intro="on"` en `<html>`, que también deja escondida la portada hasta que sube la cortina.
+- `Sello.tsx`: isotipo con texto girando alrededor; gira solo y el scroll lo empuja.
+- Cinta de servicios, isotipo de Contacto y logo del pie usan animaciones CSS ligadas al scroll (`animation-timeline`): fluidas en el celular; en navegadores sin soporte quedan quietas.
 
 ## Grilla de trabajos (WebGL)
 
