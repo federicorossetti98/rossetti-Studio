@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Rossetti Studio · logo reveal</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Logo reveal del «.r» para redes y cierre de videos.
+  Abrir en el navegador para verlo en bucle. Parámetros en la URL:
+    ?tema=oscuro      fondo tinta y marca clara (por defecto: papel y tinta)
+    ?w=1920&h=1080    tamaño del cuadro (por defecto: la ventana)
+    ?captura=1        no corre solo: render.mjs llama a window.dibujar(t) cuadro a cuadro
+  Todo depende del tiempo t (segundos), así el video sale idéntico en cada render.
+-->
+<style>
+  :root { --papel: #f4f2ee; --tinta: #141413; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { background: var(--fondo); }
+  body[data-tema="claro"]  { --fondo: var(--papel); --marca: var(--tinta); }
+  body[data-tema="oscuro"] { --fondo: var(--tinta); --marca: var(--papel); }
+  #cuadro { position: absolute; left: 0; top: 0; overflow: hidden; background: var(--fondo); }
+  /* Caja con las proporciones del logotipo (1582 × 384): todo se ubica en esas unidades. */
+  #logo { position: absolute; left: 0; top: 0; width: 1582px; height: 384px; transform-origin: 0 0; }
+  .pieza { position: absolute; background: var(--marca); will-change: transform, clip-path, filter;
+           -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+           -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+  /* Medidas sacadas del alfa de logotipo.png: punto x 1–72 / y 220–285, «r» x 108–229 / y 84–282. */
+  #punto { left: 1px; top: 220px; width: 72px; height: 66px;
+           -webkit-mask-image: url(../../public/marca/isotipo-punto.png); mask-image: url(../../public/marca/isotipo-punto.png); }
+  #r     { left: 108px; top: 84px; width: 122px; height: 199px; transform-origin: 30% 100%;
+           -webkit-mask-image: url(../../public/marca/isotipo-r.png); mask-image: url(../../public/marca/isotipo-r.png); }
+  /* La ventana recorta el logotipo con overflow (clip-path sobre la máscara dejaba una línea en el borde). */
+  #ventana { position: absolute; left: -20px; top: -20px; width: 0; height: 424px; overflow: hidden; visibility: hidden; }
+  /* Imagen y no máscara: la máscara recortada dejaba una línea fina en el borde. */
+  #completo { position: absolute; left: 20px; top: 20px; width: 1582px; height: 384px; }
+</style>
+</head>
+<body data-tema="claro">
+<div id="cuadro">
+  <div id="logo">
+    <div id="ventana"><img id="completo" alt=""></div>
+    <div id="r" class="pieza"></div>
+    <div id="punto" class="pieza"></div>
+  </div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.body.dataset.tema = q.get("tema") === "oscuro" ? "oscuro" : "claro";
+  document.getElementById("completo").src =
+    "../../public/marca/" + (document.body.dataset.tema === "oscuro" ? "logotipo-claro.png" : "logotipo.png");
+  const DURACION = 5.2;
+  window.DURACION = DURACION;
+
+  const $ = (id) => document.getElementById(id);
+  const cuadro = $("cuadro"), logo = $("logo"), r = $("r"), punto = $("punto"), ventana = $("ventana");
+
+  // Curvas
+  const lim = (x) => Math.min(1, Math.max(0, x));
+  const tramo = (t, a, b) => lim((t - a) / (b - a));
+  const outQuart = (x) => 1 - Math.pow(1 - x, 4);
+  const outExpo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x));
+  const inOut = (x) => (x < 0.5 ? 8 * x ** 4 : 1 - Math.pow(-2 * x + 2, 4) / 2); // inOutQuart
+  const mezcla = (a, b, x) => a + (b - a) * x;
+  // Resorte amortiguado que arranca en 1 y vuelve a 0 (para los golpes).
+  const resorte = (dt, frec = 3.2, amort = 6) => (dt < 0 ? 0 : Math.exp(-amort * dt) * Math.cos(2 * Math.PI * frec * dt));
+
+  // Caída del punto con física simple (precalculada, determinista).
+  // Unidades: px del logotipo. Altura de la «r» = 199.
+  const CAE = 0.95;              // empieza a caer
+  const ALTURA = -620;           // arranca por encima del cuadro
+  const G = 5200, REBOTE = 0.42;
+  const caida = (() => {
+    const pasos = [], golpes = [];
+    let y = ALTURA, v = 0, t = 0;
+    const dt = 1 / 600;
+    while (t < 3) {
+      v += G * dt; y += v * dt; t += dt;
+      if (y >= 0) {
+        y = 0;
+        if (Math.abs(v) > 260) { golpes.push({ t, fuerza: Math.min(1, v / 3000) }); v = -v * REBOTE; }
+        else v = 0;
+      }
+      pasos.push(y);
+    }
+    return { y: (s) => (s <= 0 ? ALTURA : pasos[Math.min(pasos.length - 1, Math.round(s * 600))]), golpes };
+  })();
+
+  // Desarrollo: el «.r» crece grande al centro y después se despliega a «.rossetti Studio».
+  const DESPLIEGA = 2.75, FIN_DESPLIEGUE = 3.85;
+  const CENTRO_R = 115, CENTRO_LOGO = 791; // centro horizontal del «.r» y del logo completo
+  const MEDIO_R = 184, MEDIO_LOGO = 192;   // centro vertical
+
+  let W = 0, H = 0;
+  function medir() {
+    W = +q.get("w") || innerWidth;
+    H = +q.get("h") || innerHeight;
+    cuadro.style.width = W + "px";
+    cuadro.style.height = H + "px";
+  }
+
+  window.dibujar = function (t) {
+    // Escalas: el «.r» ocupa ~38 % del lado corto; el logo final ~62 % del ancho (o 80 % en vertical).
+    const corto = Math.min(W, H);
+    const escalaR = (corto * 0.38) / 199;
+    const escalaLogo = Math.min((W * (W > H ? 0.6 : 0.8)) / 1582, escalaR);
+    const d = inOut(tramo(t, DESPLIEGA, FIN_DESPLIEGUE));
+    const s = mezcla(escalaR, escalaLogo, d);
+    const cx = mezcla(CENTRO_R, CENTRO_LOGO, d);
+    // En vertical el logo crece más que el cuadro a mitad de camino: el punto nunca se va por la izquierda.
+    const x = Math.max(W / 2 - cx * s, W * 0.08);
+    logo.style.transform = `translate(${x}px, ${H / 2 - mezcla(MEDIO_R, MEDIO_LOGO, d) * s}px) scale(${s})`;
+
+    // 1) La «r» sube desde la línea de base, de borrosa a nítida.
+    const e = outQuart(tramo(t, 0.25, 1.15));
+    const golpe = caida.golpes.reduce((acc, g) => acc + g.fuerza * resorte(t - g.t), 0);
+    r.style.clipPath = `inset(${(1 - e) * 100}% -20% -20% -20%)`;
+    r.style.filter = e < 1 ? `blur(${(1 - e) * 10}px)` : "none";
+    r.style.transform = `translateY(${(1 - e) * 40 + golpe * 9}px) rotate(${golpe * -3}deg) scaleY(${1 - golpe * 0.035})`;
+
+    // 2) El punto cae, rebota y se aplasta en cada golpe.
+    const y = caida.y(t - CAE);
+    const aplaste = caida.golpes.reduce((acc, g) => acc + g.fuerza * resorte(t - g.t, 4.5, 9), 0);
+    const enElAire = t > CAE && y < -2 ? Math.min(0.12, Math.abs(y) / 2500) : 0; // se estira al caer
+    punto.style.transform = `translateY(${y}px) scale(${1 + aplaste * 0.28 - enElAire * 0.6}, ${1 - aplaste * 0.32 + enElAire})`;
+    punto.style.transformOrigin = "50% 100%";
+
+    // 3) Despliegue: se cambia al logotipo entero y se abre con clip-path desde el 15,2 % izquierdo.
+    const desplegando = t >= DESPLIEGA;
+    ventana.style.visibility = desplegando ? "visible" : "hidden";
+    r.style.visibility = desplegando ? "hidden" : "visible";
+    punto.style.visibility = desplegando || t < CAE ? "hidden" : "visible";
+    const abre = inOut(tramo(t, DESPLIEGA, FIN_DESPLIEGUE)); // misma curva que la escala: el texto no se sale del cuadro
+    ventana.style.width = `${20 + mezcla(240, 1602, abre)}px`; // del 15,2 % («.r») al logo entero
+  };
+
+  medir();
+  addEventListener("resize", medir);
+  if (!q.has("captura")) {
+    const inicio = performance.now();
+    const loop = (ahora) => {
+      const t = ((ahora - inicio) / 1000) % (DURACION + 0.8);
+      window.dibujar(t);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  } else {
+    window.dibujar(0);
+  }
+</script>
+</body>
+</html>
