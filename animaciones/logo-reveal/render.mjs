@@ -1,5 +1,6 @@
 // Renderiza el logo reveal a MP4 cuadro a cuadro (60 fps exactos).
 // Uso: node animaciones/logo-reveal/render.mjs   → genera los MP4 en esta carpeta.
+// El sonido sale de sonido.py (se regenera solo antes de renderizar).
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright"); // Playwright instalado global
 import { execFileSync } from "node:child_process";
@@ -18,6 +19,8 @@ const versiones = [
   { nombre: "vertical-oscuro", w: 1080, h: 1920, tema: "oscuro" },
 ];
 const solo = process.argv.slice(2);
+execFileSync("python3", [path.join(aqui, "sonido.py")], { stdio: "inherit" });
+const sonido = path.join(aqui, "sonido.wav");
 
 const navegador = await chromium.launch({ args: ["--allow-file-access-from-files"] });
 for (const v of versiones) {
@@ -35,6 +38,7 @@ for (const v of versiones) {
   }
   const salida = path.join(aqui, `rossetti-logo-reveal-${v.nombre}.mp4`);
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", path.join(tmp, "%04d.png"),
+    "-i", sonido, "-c:a", "aac", "-b:a", "192k", "-shortest",
     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", "-preset", "slow", "-movflags", "+faststart", salida]);
   rmSync(tmp, { recursive: true });
   console.log("listo:", path.basename(salida));
