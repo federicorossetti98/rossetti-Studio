@@ -1,48 +1,29 @@
-"""Efectos de sonido del logo reveal, sintetizados y sincronizados con index.html.
+"""Efectos de sonido sintetizados para las animaciones de Rossetti Studio.
 
-Uso: python3 animaciones/logo-reveal/sonido.py  → genera sonido.wav (48 kHz, estéreo, 5,2 s).
-render.mjs lo mezcla en los MP4. Los tiempos salen de las mismas constantes que la animación:
-  · la «r» sube (0,25–1,15 s): soplido suave que se abre de grave a agudo
-  · el punto cae (0,95 s) y rebota: aire que se acerca y un «toc» por golpe, según la fuerza
-  · despliegue (2,75–3,85 s): barrido que cruza de izquierda a derecha, siguiendo el texto
-  · cierre (3,85 s): acorde breve tipo campana y un golpe grave suave, que se apaga solo
+Uso:
+  python3 sonido.py
+      → sonido.wav del logo reveal (5,2 s), con los tiempos de logo-reveal/index.html.
+  python3 sonido.py --eventos eventos.json --salida sonido.wav
+      → sonoriza la lista de eventos que publica una página (window.EVENTOS), como
+        animaciones/agenda-abierta. render.mjs de cada carpeta lo llama solo.
+
+eventos.json: {"duracion": 12, "eventos": [{"tipo": "golpe", "t": 1.43, "fuerza": 0.8}, ...]}
+Tipos: soplido (t, fin, ganancia, desde, hasta, paneo) · aire (t, fin, ganancia, paneo)
+       golpe (t, fuerza, n, paneo) · barrido (t, fin, ganancia, paneoDesde, paneoHasta)
+       campana (t, ganancia) · grave (t, ganancia) · tic (t, ganancia, frec, paneo) · pop (t, ganancia)
 """
 
+import argparse
+import json
 import math
 import os
-import struct
 import wave
 
 import numpy as np
 
 SR = 48000
-DURACION = 5.2
-N = int(SR * DURACION)
+AQUI = os.path.dirname(os.path.abspath(__file__))
 rng = np.random.default_rng(7)  # semilla fija: el sonido sale igual en cada render
-
-# --- Tiempos (copiados de index.html) ---------------------------------------
-R_INICIO, R_FIN = 0.25, 1.15
-CAE = 0.95
-DESPLIEGA, FIN_DESPLIEGUE = 2.75, 3.85
-
-
-def golpes_del_punto():
-    """Misma física que la página (paso de 1/600 s): devuelve [(t, fuerza)]."""
-    altura, g, rebote = -620.0, 5200.0, 0.42
-    y, v, t, dt = altura, 0.0, 0.0, 1 / 600
-    out = []
-    while t < 3:
-        v += g * dt
-        y += v * dt
-        t += dt
-        if y >= 0:
-            y = 0
-            if abs(v) > 260:
-                out.append((CAE + t, min(1.0, v / 3000)))
-                v = -v * rebote
-            else:
-                v = 0
-    return out
 
 
 # --- Herramientas -----------------------------------------------------------
@@ -51,7 +32,7 @@ def tiempo(n):
 
 
 def ruido(n):
-    # Ruido rosado aproximado (Voss sencillo con medias móviles) para que no suene áspero.
+    # Ruido rosado aproximado (suma de medias móviles) para que no suene áspero.
     blanco = rng.standard_normal(n)
     rosa = np.zeros(n)
     for ancho in (1, 3, 9, 27, 81):
@@ -93,83 +74,168 @@ def envolvente(n, ataque, caida, forma=2.0):
     return np.where(t < ataque, sube, baja)
 
 
-mezcla = np.zeros((N, 2))
+def inout(x):
+    return np.where(x < 0.5, 8 * x**4, 1 - (-2 * x + 2) ** 4 / 2)
 
 
-def poner(señal, t0, ganancia=1.0, paneo=0.0):
-    """Suma una señal mono (o un par L/R) en el tiempo t0. paneo: -1 izquierda, 1 derecha."""
-    i = int(t0 * SR)
-    if señal.ndim == 1:
-        p = np.broadcast_to(np.asarray(paneo, dtype=float), señal.shape)
-        ang = (p + 1) * np.pi / 4
-        señal = np.stack([señal * np.cos(ang), señal * np.sin(ang)], axis=1)
-    fin = min(N, i + len(señal))
-    mezcla[i:fin] += señal[: fin - i] * ganancia
+class Mezcla:
+    def __init__(self, duracion):
+        self.n = int(SR * duracion)
+        self.buf = np.zeros((self.n, 2))
+
+    def poner(self, señal, t0, ganancia=1.0, paneo=0.0):
+        """Suma una señal mono (o un par L/R) en t0. paneo: -1 izquierda, 1 derecha."""
+        i = int(t0 * SR)
+        if señal.ndim == 1:
+            p = np.broadcast_to(np.asarray(paneo, dtype=float), señal.shape)
+            ang = (p + 1) * np.pi / 4
+            señal = np.stack([señal * np.cos(ang), señal * np.sin(ang)], axis=1)
+        if i < 0:
+            señal, i = señal[-i:], 0
+        fin = min(self.n, i + len(señal))
+        if fin > i:
+            self.buf[i:fin] += señal[: fin - i] * ganancia
+
+    # --- Sonidos ---------------------------------------------------------------
+    def soplido(self, t, fin, ganancia=0.85, desde=250, hasta=2450, paneo=0.08):
+        """Soplido que se abre de grave a agudo (la «r» que sube, un texto que entra)."""
+        dur = fin - t
+        n = int((dur + 0.35) * SR)
+        x = tiempo(n) / (n / SR)
+        s = pasabanda(ruido(n), desde + (hasta - desde) * x**1.6, 2.2)
+        s *= envolvente(n, dur * 0.83, 0.45, 1.8)
+        self.poner(s, t - 0.05, ganancia, paneo)
+
+    def aire(self, t, fin, ganancia=0.5, paneo=-0.18):
+        """Aire que se acerca hasta un golpe (algo que cae)."""
+        n = int((fin - t) * SR)
+        if n <= 0:
+            return
+        x = tiempo(n) / (n / SR)
+        s = pasabanda(ruido(n), 900 + 2600 * x**2, 3.0) * x**2.5
+        corte = min(n, int(0.01 * SR))
+        s[-corte:] *= np.linspace(1, 0, corte)
+        self.poner(s, t, ganancia, paneo)
+
+    def golpe(self, t, fuerza=1.0, n_rebote=0, paneo=-0.18, ganancia=0.95):
+        """«Tump» grave + «toc» de madera + chasquido. Sube un poco de tono en cada rebote."""
+        n = int(0.45 * SR)
+        tt = tiempo(n)
+        frec = 70 + 130 * np.exp(-tt * 38)
+        cuerpo = np.sin(2 * np.pi * np.cumsum(frec) / SR) * np.exp(-tt * (14 + 6 * n_rebote))
+        toc = np.sin(2 * np.pi * (780 + 140 * n_rebote) * tt) * np.exp(-tt * 55)
+        click = pasaaltos(rng.standard_normal(n), 2500) * np.exp(-tt * 400)
+        s = cuerpo * 0.9 + toc * 0.35 + click * 0.18
+        self.poner(s, t - 0.002, ganancia * fuerza**0.8, paneo)
+
+    def barrido(self, t, fin, ganancia=0.95, paneo_desde=-0.6, paneo_hasta=0.6):
+        """Barrido que cruza el estéreo con la misma curva inOutQuart del movimiento."""
+        dur = fin - t
+        n = int((dur + 0.5) * SR)
+        x = np.clip(tiempo(n) / dur, 0, 1)
+        curva = inout(x)
+        s = pasabanda(ruido(n), 350 + 3800 * curva, 1.8)
+        s *= np.sin(np.pi * np.clip(tiempo(n) / (dur + 0.15), 0, 1)) ** 1.5
+        self.poner(s, t - 0.05, ganancia, paneo_desde + (paneo_hasta - paneo_desde) * curva)
+
+    def campana(self, t, ganancia=0.22, largo=None):
+        """Acorde tipo campana (E5, G#5, B5, F#6 + brillo), con un canal 9 ms después."""
+        n = int((largo or 4.0) * SR)
+        tt = tiempo(n)
+        s = np.zeros(n)
+        for frec, amp, dec in [(659.25, 1.0, 1.6), (830.6, 0.55, 1.9), (987.8, 0.7, 2.2), (1480.0, 0.25, 2.8), (2637.0, 0.12, 5.0)]:
+            s += amp * np.sin(2 * np.pi * frec * tt + rng.uniform(0, 6.28)) * np.exp(-tt * dec)
+        s *= np.clip(tt / 0.006, 0, 1)
+        retardo = int(0.009 * SR)
+        der = np.concatenate([np.zeros(retardo), s[:-retardo]])
+        self.poner(np.stack([s, der], axis=1), t, ganancia)
+
+    def grave(self, t, ganancia=0.55):
+        n = int(2.5 * SR)
+        tt = tiempo(n)
+        s = np.sin(2 * np.pi * np.cumsum(55 + 40 * np.exp(-tt * 20)) / SR) * np.exp(-tt * 3.5)
+        self.poner(s * np.clip(tt / 0.004, 0, 1), t, ganancia)
+
+    def tic(self, t, ganancia=0.18, frec=1900, paneo=0.0):
+        """Tic corto y seco (cada servicio que aparece)."""
+        n = int(0.12 * SR)
+        tt = tiempo(n)
+        s = np.sin(2 * np.pi * frec * tt) * np.exp(-tt * 90) + 0.3 * pasaaltos(rng.standard_normal(n), 4000) * np.exp(-tt * 600)
+        self.poner(s, t, ganancia, paneo)
+
+    def pop(self, t, ganancia=0.5):
+        """«Pop» redondo con el tono que sube (un botón que aparece)."""
+        n = int(0.3 * SR)
+        tt = tiempo(n)
+        frec = 260 + 420 * (1 - np.exp(-tt * 60))
+        s = np.sin(2 * np.pi * np.cumsum(frec) / SR) * np.exp(-tt * 22) * np.clip(tt / 0.003, 0, 1)
+        self.poner(s, t, ganancia)
+
+    def guardar(self, salida, fundido=0.35):
+        f = int(fundido * SR)
+        self.buf[-f:] *= np.linspace(1, 0, f)[:, None] ** 2
+        self.buf /= np.max(np.abs(self.buf)) / 10 ** (-1 / 20)  # pico a −1 dBFS
+        with wave.open(salida, "wb") as w:
+            w.setnchannels(2)
+            w.setsampwidth(2)
+            w.setframerate(SR)
+            w.writeframes((self.buf * 32767).astype("<i2").tobytes())
 
 
-# --- 1. La «r» sube: soplido que se abre ------------------------------------
-n = int((R_FIN - R_INICIO + 0.35) * SR)
-x = tiempo(n) / (n / SR)
-s = pasabanda(ruido(n), 250 + 2200 * x**1.6, 2.2)
-s *= envolvente(n, 0.75, 0.45, 1.8)
-poner(s, R_INICIO - 0.05, 0.85, paneo=0.08)
+def sonar(m, eventos):
+    for e in eventos:
+        e = dict(e)
+        tipo = e.pop("tipo")
+        if tipo == "barrido":
+            e = {"t": e["t"], "fin": e["fin"], "ganancia": e.get("ganancia", 0.95),
+                 "paneo_desde": e.get("paneoDesde", -0.6), "paneo_hasta": e.get("paneoHasta", 0.6)}
+        if tipo == "golpe" and "n" in e:
+            e["n_rebote"] = e.pop("n")
+        getattr(m, tipo)(**e)
 
-# --- 2. El punto cae y golpea ------------------------------------------------
-golpes = golpes_del_punto()
-t_primero = golpes[0][0]
-n = int((t_primero - CAE) * SR)
-x = tiempo(n) / (n / SR)
-s = pasabanda(ruido(n), 900 + 2600 * x**2, 3.0) * x**2.5  # aire que se acerca
-s[-int(0.01 * SR):] *= np.linspace(1, 0, int(0.01 * SR))  # sin corte seco
-poner(s, CAE, 0.5, paneo=-0.18)
 
-for k, (t, fuerza) in enumerate(golpes):
-    n = int(0.45 * SR)
-    tt = tiempo(n)
-    # Cuerpo grave con caída de tono (el «tump»).
-    frec = 70 + 130 * np.exp(-tt * 38)
-    cuerpo = np.sin(2 * np.pi * np.cumsum(frec) / SR) * np.exp(-tt * (14 + 6 * k))
-    # «Toc» de madera: un parcial medio que se apaga rápido; sube un poco en cada rebote.
-    toc = np.sin(2 * np.pi * (780 + 140 * k) * tt) * np.exp(-tt * 55)
-    # Chasquido inicial muy corto.
-    click = pasaaltos(rng.standard_normal(n), 2500) * np.exp(-tt * 400)
-    s = cuerpo * 0.9 + toc * 0.35 + click * 0.18
-    poner(s, t - 0.002, 0.95 * fuerza**0.8, paneo=-0.18)
+# --- El logo reveal (tiempos copiados de logo-reveal/index.html) ------------
+def golpes_del_punto(cae=0.95):
+    """Misma física que la página (paso de 1/600 s): devuelve [(t, fuerza)]."""
+    altura, g, rebote = -620.0, 5200.0, 0.42
+    y, v, t, dt = altura, 0.0, 0.0, 1 / 600
+    out = []
+    while t < 3:
+        v += g * dt
+        y += v * dt
+        t += dt
+        if y >= 0:
+            y = 0
+            if abs(v) > 260:
+                out.append((cae + t, min(1.0, v / 3000)))
+                v = -v * rebote
+            else:
+                v = 0
+    return out
 
-# --- 3. Despliegue: barrido de izquierda a derecha ---------------------------
-n = int((FIN_DESPLIEGUE - DESPLIEGA + 0.5) * SR)
-x = np.clip(tiempo(n) / (FIN_DESPLIEGUE - DESPLIEGA), 0, 1)
-curva = np.where(x < 0.5, 8 * x**4, 1 - (-2 * x + 2) ** 4 / 2)  # la misma inOutQuart del movimiento
-s = pasabanda(ruido(n), 350 + 3800 * curva, 1.8)
-s *= np.sin(np.pi * np.clip(tiempo(n) / (FIN_DESPLIEGUE - DESPLIEGA + 0.15), 0, 1)) ** 1.5
-poner(s, DESPLIEGA - 0.05, 0.95, paneo=-0.6 + 1.2 * curva)
 
-# --- 4. Cierre: acorde tipo campana + golpe grave ----------------------------
-t0 = FIN_DESPLIEGUE - 0.04
-n = N - int(t0 * SR)
-tt = tiempo(n)
-campana = np.zeros(n)
-# Mi mayor con novena (E5, G#5, B5, F#6): luminoso pero sobrio. Parciales inarmónicos suaves.
-for frec, amp, dec in [(659.25, 1.0, 1.6), (830.6, 0.55, 1.9), (987.8, 0.7, 2.2), (1480.0, 0.25, 2.8), (2637.0, 0.12, 5.0)]:
-    campana += amp * np.sin(2 * np.pi * frec * tt + rng.uniform(0, 6.28)) * np.exp(-tt * dec)
-campana *= np.clip(tt / 0.006, 0, 1)  # ataque sin clic
-# Leve ensanche estéreo: un canal llega 9 ms después.
-retardo = int(0.009 * SR)
-izq = campana
-der = np.concatenate([np.zeros(retardo), campana[:-retardo]])
-poner(np.stack([izq, der], axis=1) * 0.22, t0)
-grave = np.sin(2 * np.pi * np.cumsum(55 + 40 * np.exp(-tt * 20)) / SR) * np.exp(-tt * 3.5)
-poner(grave * np.clip(tt / 0.004, 0, 1), t0, 0.55)
+def eventos_reveal():
+    golpes = golpes_del_punto()
+    ev = [{"tipo": "soplido", "t": 0.25, "fin": 1.15},
+          {"tipo": "aire", "t": 0.95, "fin": golpes[0][0]}]
+    ev += [{"tipo": "golpe", "t": t, "fuerza": f, "n": k} for k, (t, f) in enumerate(golpes)]
+    ev += [{"tipo": "barrido", "t": 2.75, "fin": 3.85},
+           {"tipo": "campana", "t": 3.81},
+           {"tipo": "grave", "t": 3.81}]
+    return ev
 
-# --- Final: normalizar y fundido -------------------------------------------
-fundido = int(0.35 * SR)
-mezcla[-fundido:] *= np.linspace(1, 0, fundido)[:, None] ** 2
-mezcla /= np.max(np.abs(mezcla)) / 10 ** (-1 / 20)  # pico a −1 dBFS
 
-salida = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sonido.wav")
-with wave.open(salida, "wb") as w:
-    w.setnchannels(2)
-    w.setsampwidth(2)
-    w.setframerate(SR)
-    w.writeframes((mezcla * 32767).astype("<i2").tobytes())
-print("listo:", os.path.basename(salida), [round(t, 3) for t, _ in golpes])
+if __name__ == "__main__":
+    a = argparse.ArgumentParser()
+    a.add_argument("--eventos")
+    a.add_argument("--salida", default=os.path.join(AQUI, "sonido.wav"))
+    args = a.parse_args()
+    if args.eventos:
+        datos = json.load(open(args.eventos))
+        m = Mezcla(datos["duracion"])
+        sonar(m, datos["eventos"])
+    else:
+        m = Mezcla(5.2)
+        sonar(m, eventos_reveal())
+    m.guardar(args.salida)
+    print("listo:", os.path.basename(args.salida))

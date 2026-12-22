@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Rossetti Studio · Agenda abierta</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  Historia «Agenda abierta» (y posteo 4:5). Arranca con el logo reveal del «.r»
+  (mismo movimiento que logo-reveal/index.html), el logo sube y se arma el mensaje.
+  El punto de la marca cae y queda como punto final de «abierta.».
+  Parámetros: ?formato=historia (1080×1920, por defecto) | posteo (1080×1350)
+              ?tema=oscuro · ?captura=1 (render.mjs dibuja cuadro a cuadro con window.dibujar(t))
+  window.EVENTOS lista los golpes y entradas para que sonido.py los sonorice sincronizados.
+-->
+<link rel="stylesheet" href="../fuentes/fuentes.css">
+<style>
+  :root { --papel: #f4f2ee; --tinta: #141413; --gris: #6f6c66; --linea: #d9d5cd; }
+  html, body { margin: 0; overflow: hidden; }
+  body[data-tema="claro"]  { --fondo: var(--papel); --marca: var(--tinta); --suave: var(--gris); --raya: var(--linea); }
+  body[data-tema="oscuro"] { --fondo: var(--tinta); --marca: var(--papel); --suave: #a29e96; --raya: #34332f; }
+  body { background: var(--fondo); }
+  #cuadro { position: relative; width: 1080px; overflow: hidden; background: var(--fondo); color: var(--marca);
+            font-family: "Inter Tight", sans-serif; }
+  body[data-formato="historia"] #cuadro { height: 1920px; }
+  body[data-formato="posteo"]   #cuadro { height: 1350px; }
+
+  /* --- Logo (idéntico al reveal) --- */
+  #logo { position: absolute; left: 0; top: 0; width: 1582px; height: 384px; transform-origin: 0 0; }
+  .pieza { position: absolute; background: var(--marca); -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+           -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+  #punto { left: 1px; top: 220px; width: 72px; height: 66px; transform-origin: 50% 100%;
+           -webkit-mask-image: url(../../public/marca/isotipo-punto.png); mask-image: url(../../public/marca/isotipo-punto.png); }
+  #r { left: 108px; top: 84px; width: 122px; height: 199px; transform-origin: 30% 100%;
+       -webkit-mask-image: url(../../public/marca/isotipo-r.png); mask-image: url(../../public/marca/isotipo-r.png); }
+  #ventana { position: absolute; left: -20px; top: -20px; width: 0; height: 424px; overflow: hidden; visibility: hidden; }
+  #completo { position: absolute; left: 20px; top: 20px; width: 1582px; height: 384px; }
+
+  /* --- Mensaje --- */
+  #mensaje { position: absolute; left: 90px; right: 90px; }
+  body[data-formato="historia"] #mensaje { top: 620px; }
+  body[data-formato="posteo"]   #mensaje { top: 300px; }
+  .entra { opacity: 0; will-change: transform, filter, opacity; }
+  .rotulo { font-weight: 500; font-size: 34px; letter-spacing: 0.02em; text-transform: uppercase; color: var(--suave);
+            display: flex; align-items: center; gap: 18px; margin-bottom: 34px; }
+  .rotulo i { display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--marca); }
+  .titular { line-height: 0.86; margin: 0; font-weight: 400; }
+  .titular .linea { display: block; }
+  .sans { font-weight: 700; font-size: 250px; letter-spacing: -0.055em; }
+  .serif { font-family: "Instrument Serif", serif; font-style: italic; font-size: 292px; letter-spacing: -0.02em; }
+  /* El punto final es el punto del isotipo: queda en línea, después de «abierta». */
+  #puntoFinal { display: inline-block; width: 0.205em; height: 0.188em; margin-left: 0.04em; vertical-align: baseline;
+                background: var(--marca); transform-origin: 50% 100%;
+                -webkit-mask: url(../../public/marca/isotipo-punto.png) center / 100% 100% no-repeat;
+                mask: url(../../public/marca/isotipo-punto.png) center / 100% 100% no-repeat; }
+  .bajada { font-size: 50px; font-weight: 500; line-height: 1.18; letter-spacing: -0.015em; margin: 54px 0 0; max-width: 820px; }
+  .bajada em { font-family: "Instrument Serif", serif; font-weight: 400; font-size: 1.16em; letter-spacing: 0; }
+  .raya { height: 2px; background: var(--raya); margin: 64px 0 30px; transform-origin: 0 50%; }
+  .servicios { display: flex; justify-content: space-between; font-size: 37px; font-weight: 500; letter-spacing: -0.01em; }
+  .servicios span { display: block; }
+  body[data-formato="posteo"] .sans { font-size: 200px; }
+  body[data-formato="posteo"] .serif { font-size: 248px; }
+  body[data-formato="posteo"] .bajada { font-size: 44px; margin-top: 40px; }
+  body[data-formato="posteo"] .raya { margin: 44px 0 24px; }
+  body[data-formato="posteo"] .servicios { font-size: 33px; }
+
+  /* --- Llamado a la acción --- */
+  #accion { position: absolute; left: 90px; right: 90px; display: flex; align-items: center; justify-content: space-between; }
+  body[data-formato="historia"] #accion { top: 1530px; }   /* arriba de la zona del pie de Instagram */
+  body[data-formato="posteo"]   #accion { top: 1140px; }
+  .boton { display: flex; align-items: center; gap: 22px; background: var(--marca); color: var(--fondo);
+           font-size: 44px; font-weight: 700; letter-spacing: -0.02em; padding: 30px 44px 32px; border-radius: 999px; }
+  .boton b { display: block; font-weight: 500; }
+  .usuario { text-align: right; font-size: 32px; font-weight: 500; line-height: 1.3; color: var(--suave); }
+  .usuario strong { display: block; color: var(--marca); font-weight: 700; }
+</style>
+</head>
+<body data-tema="claro" data-formato="historia">
+<div id="cuadro">
+  <div id="logo">
+    <div id="ventana"><img id="completo" alt=""></div>
+    <div id="r" class="pieza"></div>
+    <div id="punto" class="pieza"></div>
+  </div>
+
+  <div id="mensaje">
+    <div class="rotulo entra" id="rotulo"><i></i>Nuevos proyectos</div>
+    <h1 class="titular">
+      <span class="linea sans entra" id="l1">Agenda</span>
+      <span class="linea serif entra" id="l2">abierta<span id="puntoFinal"></span></span>
+    </h1>
+    <p class="bajada entra" id="bajada">Contanos tu idea y la convertimos en una marca <em>que se recuerda.</em></p>
+    <div class="raya" id="raya"></div>
+    <div class="servicios">
+      <span class="entra">Diseño</span><span class="entra">Audiovisual</span><span class="entra">Fotografía</span><span class="entra">Publicidad</span>
+    </div>
+  </div>
+
+  <div id="accion">
+    <div class="boton entra" id="boton">Escribinos <b id="flecha">→</b></div>
+    <div class="usuario entra" id="usuario"><strong>@rossetti.studio</strong>Resistencia, Chaco</div>
+  </div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const B = document.body;
+  B.dataset.tema = q.get("tema") === "oscuro" ? "oscuro" : "claro";
+  B.dataset.formato = q.get("formato") === "posteo" ? "posteo" : "historia";
+  const $ = (id) => document.getElementById(id);
+  $("completo").src = "../../public/marca/" + (B.dataset.tema === "oscuro" ? "logotipo-claro.png" : "logotipo.png");
+
+  const W = 1080, H = B.dataset.formato === "posteo" ? 1350 : 1920;
+  const DURACION = 12;
+  window.DURACION = DURACION;
+  window.TAM = { w: W, h: H };
+
+  const lim = (x) => Math.min(1, Math.max(0, x));
+  const tramo = (t, a, b) => lim((t - a) / (b - a));
+  const outQuart = (x) => 1 - Math.pow(1 - x, 4);
+  const inOut = (x) => (x < 0.5 ? 8 * x ** 4 : 1 - Math.pow(-2 * x + 2, 4) / 2);
+  const mezcla = (a, b, x) => a + (b - a) * x;
+  const resorte = (dt, frec = 3.2, amort = 6) => (dt < 0 ? 0 : Math.exp(-amort * dt) * Math.cos(2 * Math.PI * frec * dt));
+
+  // Física de caída (la misma del reveal). Devuelve la altura en cada instante y los golpes.
+  function fisica(altura, g, rebote, minimo) {
+    const pasos = [], golpes = [];
+    let y = altura, v = 0, t = 0;
+    while (t < 3) {
+      v += g / 600; y += v / 600; t += 1 / 600;
+      if (y >= 0) { y = 0; if (Math.abs(v) > minimo) { golpes.push({ t, fuerza: Math.min(1, v / (g * 0.58)) }); v = -v * rebote; } else v = 0; }
+      pasos.push(y);
+    }
+    return { y: (s) => (s <= 0 ? altura : pasos[Math.min(pasos.length - 1, Math.round(s * 600))]), golpes };
+  }
+
+  // ---------- 1. Logo reveal (0 – 3,85 s), copiado de logo-reveal ----------
+  const CAE = 0.95, DESPLIEGA = 2.75, FIN_DESPLIEGUE = 3.85;
+  const caida = fisica(-620, 5200, 0.42, 260);
+  const golpesLogo = caida.golpes.map((g) => ({ t: CAE + g.t, fuerza: g.fuerza }));
+
+  // ---------- 2. El logo sube a la esquina (4,25 – 5,2 s) ----------
+  const SUBE = 4.2, FIN_SUBE = 5.2;
+  const LOGO_ANCHO = 380, LOGO_X = 90, LOGO_Y = B.dataset.formato === "posteo" ? 96 : 250;
+
+  // ---------- 3. Mensaje ----------
+  const T = {
+    rotulo: 4.75, l1: 4.9, l2: 5.05,
+    cae: 5.55,                 // el punto final cae sobre «abierta»
+    bajada: 6.45, raya: 6.85, servicios: 7.05, boton: 7.75, usuario: 7.9,
+    salto: 9.9,                // el punto pega un saltito al final (el sello de la marca)
+  };
+  const caidaFinal = fisica(-1100, 9000, 0.4, 420);
+  const golpesFinal = caidaFinal.golpes.map((g) => ({ t: T.cae + g.t, fuerza: g.fuerza }));
+
+  const servicios = [...document.querySelectorAll(".servicios span")];
+
+  // Eventos para el sonido (sonido.py los lee). Todo sincronizado con el dibujo.
+  window.EVENTOS = [
+    { tipo: "soplido", t: 0.25, fin: 1.15 },
+    { tipo: "aire", t: CAE, fin: golpesLogo[0].t },
+    ...golpesLogo.map((g, n) => ({ tipo: "golpe", t: g.t, fuerza: g.fuerza, n })),
+    { tipo: "barrido", t: DESPLIEGA, fin: FIN_DESPLIEGUE },
+    { tipo: "campana", t: FIN_DESPLIEGUE - 0.04, ganancia: 0.2 },
+    { tipo: "grave", t: FIN_DESPLIEGUE - 0.04, ganancia: 0.5 },
+    { tipo: "barrido", t: SUBE, fin: FIN_SUBE, ganancia: 0.35, paneoDesde: 0.2, paneoHasta: -0.4 },
+    { tipo: "soplido", t: T.l1 - 0.1, fin: T.l2 + 0.55, ganancia: 0.55, desde: 400, hasta: 3200, paneo: -0.1 },
+    { tipo: "aire", t: T.cae, fin: golpesFinal[0].t, ganancia: 0.45, paneo: 0.25 },
+    ...golpesFinal.map((g, n) => ({ tipo: "golpe", t: g.t, fuerza: g.fuerza, n, paneo: 0.25 })),
+    { tipo: "soplido", t: T.bajada - 0.05, fin: T.bajada + 0.5, ganancia: 0.3, desde: 600, hasta: 3600, paneo: 0 },
+    ...servicios.map((_, i) => ({ tipo: "tic", t: T.servicios + i * 0.08 + 0.12, ganancia: 0.16, frec: 1700 + i * 180, paneo: -0.6 + i * 0.4 })),
+    { tipo: "pop", t: T.boton + 0.08, ganancia: 0.5 },
+    { tipo: "campana", t: T.boton + 0.1, ganancia: 0.1, largo: 3.5 },
+    { tipo: "golpe", t: T.salto + 0.38, fuerza: 0.35, n: 2, paneo: 0.25, ganancia: 0.8 },
+  ];
+
+  // Entrada de borroso a nítido, subiendo (0,85 s como las portadas de la web).
+  function entra(el, t, t0, dur = 0.85, dy = 46) {
+    const p = outQuart(tramo(t, t0, t0 + dur));
+    el.style.opacity = p;
+    el.style.filter = p < 1 ? `blur(${(1 - p) * 14}px)` : "none";
+    el.style.transform = `translateY(${(1 - p) * dy}px)`;
+  }
+
+  const logo = $("logo"), r = $("r"), punto = $("punto"), ventana = $("ventana");
+  const pf = $("puntoFinal");
+
+  window.dibujar = function (t) {
+    // --- Logo ---
+    const corto = Math.min(W, H);
+    const escalaR = (corto * 0.38) / 199;
+    const escalaLogo = Math.min((W * 0.8) / 1582, escalaR);
+    const d = inOut(tramo(t, DESPLIEGA, FIN_DESPLIEGUE));
+    let s = mezcla(escalaR, escalaLogo, d);
+    const cx = mezcla(115, 791, d);
+    let x = Math.max(W / 2 - cx * s, W * 0.08);
+    let y = H / 2 - mezcla(184, 192, d) * s;
+    const u = inOut(tramo(t, SUBE, FIN_SUBE));
+    if (u > 0) {
+      const sFin = LOGO_ANCHO / 1582;
+      x = mezcla(x, LOGO_X, u); y = mezcla(y, LOGO_Y, u); s = mezcla(s, sFin, u);
+    }
+    logo.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+
+    const e = outQuart(tramo(t, 0.25, 1.15));
+    const golpe = golpesLogo.reduce((a, g) => a + g.fuerza * resorte(t - g.t), 0);
+    r.style.clipPath = `inset(${(1 - e) * 100}% -20% -20% -20%)`;
+    r.style.filter = e < 1 ? `blur(${(1 - e) * 10}px)` : "none";
+    r.style.transform = `translateY(${(1 - e) * 40 + golpe * 9}px) rotate(${golpe * -3}deg) scaleY(${1 - golpe * 0.035})`;
+    const yp = caida.y(t - CAE);
+    const aplaste = golpesLogo.reduce((a, g) => a + g.fuerza * resorte(t - g.t, 4.5, 9), 0);
+    const estira = t > CAE && yp < -2 ? Math.min(0.12, Math.abs(yp) / 2500) : 0;
+    punto.style.transform = `translateY(${yp}px) scale(${1 + aplaste * 0.28 - estira * 0.6}, ${1 - aplaste * 0.32 + estira})`;
+    const desplegando = t >= DESPLIEGA;
+    ventana.style.visibility = desplegando ? "visible" : "hidden";
+    r.style.visibility = desplegando ? "hidden" : "visible";
+    punto.style.visibility = desplegando || t < CAE ? "hidden" : "visible";
+    ventana.style.width = `${20 + mezcla(240, 1602, d)}px`;
+
+    // --- Mensaje ---
+    entra($("rotulo"), t, T.rotulo, 0.85, 24);
+    entra($("l1"), t, T.l1, 0.95, 80);
+    entra($("l2"), t, T.l2, 0.95, 80);
+    entra($("bajada"), t, T.bajada);
+    $("raya").style.transform = `scaleX(${inOut(tramo(t, T.raya, T.raya + 0.9))})`;
+    servicios.forEach((el, i) => entra(el, t, T.servicios + i * 0.08, 0.85, 30));
+    entra($("boton"), t, T.boton, 0.85, 30);
+    entra($("usuario"), t, T.usuario, 0.85, 30);
+    const pb = outQuart(tramo(t, T.boton, T.boton + 0.6));
+    $("boton").style.transform += ` scale(${0.92 + 0.08 * pb})`;
+
+    // Punto final: no se ve hasta que cae; aplaste en cada golpe; saltito al final.
+    const yf = caidaFinal.y(t - T.cae);
+    const apF = golpesFinal.reduce((a, g) => a + g.fuerza * resorte(t - g.t, 4.5, 9), 0);
+    const estF = t > T.cae && yf < -2 ? Math.min(0.14, Math.abs(yf) / 3500) : 0;
+    // Saltito: sube y baja en 0,38 s (parábola) y aplasta al tocar.
+    const ts = t - T.salto;
+    const hop = ts > 0 && ts < 0.38 ? -4 * 70 * (ts / 0.38) * (1 - ts / 0.38) : 0;
+    const apS = resorte(t - (T.salto + 0.38), 4.5, 9) * 0.35;
+    const ap = apF + apS;
+    pf.style.visibility = t < T.cae ? "hidden" : "visible";
+    pf.style.transform = `translateY(${yf + hop}px) scale(${1 + ap * 0.28 - estF * 0.6}, ${1 - ap * 0.32 + estF})`;
+    // «abierta» acusa el primer golpe del punto.
+    const g2 = golpesFinal.reduce((a, g) => a + g.fuerza * resorte(t - g.t), 0) + apS * 0.5;
+    if (t > T.l2 + 0.95) $("l2").style.transform = `translateY(${g2 * 7}px)`;
+
+    // La flecha del botón empuja dos veces para llamar la atención.
+    const empuje = [9.1, 10.9].reduce((a, t0) => a + Math.max(0, resorte(t - t0, 2.2, 5)) * (t > t0 ? 1 : 0), 0);
+    $("flecha").style.transform = `translateX(${empuje * 14}px)`;
+  };
+
+  if (!q.has("captura")) {
+    // Vista en el navegador: el cuadro se achica para entrar en la ventana y corre en bucle.
+    const ajustar = () => { const k = Math.min(innerWidth / W, innerHeight / H); $("cuadro").style.transform = `scale(${k})`; $("cuadro").style.transformOrigin = "0 0"; };
+    ajustar(); addEventListener("resize", ajustar);
+    const inicio = performance.now();
+    const loop = (ahora) => { window.dibujar(((ahora - inicio) / 1000) % (DURACION + 0.6)); requestAnimationFrame(loop); };
+    document.fonts.ready.then(() => requestAnimationFrame(loop));
+  } else {
+    window.dibujar(0);
+  }
+</script>
+</body>
+</html>
